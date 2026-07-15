@@ -1,227 +1,459 @@
 <?php
+
 session_start();
 
-if(!isset($_SESSION['usuario'])){
+if (!isset($_SESSION["usuario"])) {
     header("Location: login.php");
     exit;
 }
 
 require "config/conexion_mongodb.php";
 
-$libros = mongo_find("libros");
+$usuarioSesion = $_SESSION["usuario"];
 
-$usuarios = json_decode(file_get_contents("data/usuarios.json"), true);
-$resenas = json_decode(file_get_contents("data/resenas.json"), true);
+$nombreUsuario = $usuarioSesion["nombre"] ?? "Usuario";
+$rolUsuario = $usuarioSesion["rol"] ?? "Usuario";
 
-$totalLibros = count($libros);
-$totalUsuarios = count($usuarios);
-$totalResenas = count($resenas);
+$totalLibros = 0;
+$totalUsuarios = 0;
+$totalResenas = 0;
+$error = "";
+
+try {
+
+    $libros = mongo_find("libros");
+    $usuarios = mongo_find("usuarios");
+    $resenas = mongo_find("resenas");
+
+    $totalLibros = count($libros);
+    $totalUsuarios = count($usuarios);
+    $totalResenas = count($resenas);
+
+} catch (Throwable $e) {
+
+    $error = "No fue posible cargar las estadísticas del sistema.";
+
+    error_log(
+        "Error en dashboard: " .
+        $e->getMessage()
+    );
+}
+
 ?>
 
 <!DOCTYPE html>
 <html lang="es">
+
 <head>
-<meta charset="UTF-8">
-<title>Biblioteca Inteligente</title>
 
-<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <meta charset="UTF-8">
 
-<style>
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
-body{
-    background:#f4f6f9;
-}
+    <title>Biblioteca Inteligente</title>
 
-.sidebar{
-    position:fixed;
-    top:0;
-    left:0;
-    width:250px;
-    height:100vh;
-    background:#212529;
-    padding-top:20px;
-}
+    <link
+        href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+    >
 
-.sidebar a{
-    color:white;
-    text-decoration:none;
-    display:block;
-    padding:15px;
-    transition:0.3s;
-}
+    <style>
 
-.sidebar a:hover{
-    background:#0d6efd;
-}
+        body {
+            background: #f4f6f9;
+            min-height: 100vh;
+        }
 
-.main{
-    margin-left:270px;
-    padding:30px;
-}
+        .sidebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 260px;
+            height: 100vh;
+            background: linear-gradient(
+                180deg,
+                #111827,
+                #1f2937
+            );
+            padding: 20px 15px;
+            overflow-y: auto;
+            z-index: 1000;
+        }
 
-.card-dashboard{
-    background:white;
-    border-radius:15px;
-    padding:25px;
-    box-shadow:0px 5px 15px rgba(0,0,0,.1);
-}
+        .sidebar-title {
+            color: white;
+            text-align: center;
+            margin-bottom: 10px;
+        }
 
-</style>
+        .sidebar-user {
+            color: #d1d5db;
+            text-align: center;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        .sidebar a {
+            color: #f9fafb;
+            text-decoration: none;
+            display: block;
+            padding: 13px 15px;
+            border-radius: 10px;
+            margin-bottom: 7px;
+            transition: 0.2s;
+        }
+
+        .sidebar a:hover,
+        .sidebar a.active {
+            background: #2563eb;
+            transform: translateX(3px);
+        }
+
+        .logout-link {
+            background: rgba(220, 53, 69, 0.15);
+        }
+
+        .logout-link:hover {
+            background: #dc3545 !important;
+        }
+
+        .main {
+            margin-left: 260px;
+            padding: 30px;
+        }
+
+        .welcome-card {
+            border: none;
+            border-radius: 18px;
+            background: linear-gradient(
+                135deg,
+                #2563eb,
+                #4f46e5
+            );
+            color: white;
+            padding: 30px;
+            box-shadow: 0 12px 30px rgba(37, 99, 235, 0.2);
+        }
+
+        .stat-card {
+            border: none;
+            border-radius: 16px;
+            transition: 0.2s;
+            height: 100%;
+        }
+
+        .stat-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.12);
+        }
+
+        .stat-icon {
+            font-size: 48px;
+        }
+
+        .content-card {
+            background: white;
+            border-radius: 16px;
+            padding: 25px;
+            box-shadow: 0 5px 20px rgba(0, 0, 0, 0.08);
+        }
+
+        .badge-role {
+            font-size: 13px;
+            padding: 7px 12px;
+        }
+
+        @media (max-width: 991px) {
+
+            .sidebar {
+                position: relative;
+                width: 100%;
+                height: auto;
+            }
+
+            .main {
+                margin-left: 0;
+                padding: 20px;
+            }
+        }
+
+    </style>
 
 </head>
-<body>
 
-<!-- MENU LATERAL -->
+<body>
 
 <div class="sidebar">
 
-<h3 class="text-center text-white">
-📚 Biblioteca
-</h3>
+    <h3 class="sidebar-title">
+        📚 Biblioteca
+    </h3>
 
-<hr class="text-white">
+    <div class="sidebar-user">
 
-<a href="dashboard.php">
-🏠 Dashboard
-</a>
+        <?= htmlspecialchars($nombreUsuario) ?>
 
-<a href="libros.php">
-📖 Libros
-</a>
+        <br>
 
-<a href="usuarios.php">
-👤 Usuarios
-</a>
+        <span class="badge bg-primary badge-role">
+            <?= htmlspecialchars($rolUsuario) ?>
+        </span>
 
-<a href="resenas.php">
-⭐ Reseñas
-</a>
+    </div>
 
-<a href="recomendaciones.php">
-🤖 Recomendaciones
-</a>
-<a href="logout.php">
-🚪 Cerrar sesión
-</a>
+    <hr class="text-white">
+
+    <a
+        href="dashboard.php"
+        class="active"
+    >
+        🏠 Dashboard
+    </a>
+
+    <a href="libros.php">
+        📖 Libros
+    </a>
+
+    <?php if ($rolUsuario === "Administrador") { ?>
+
+        <a href="usuarios.php">
+            👤 Usuarios
+        </a>
+
+        <a href="prestamos.php">
+            📦 Gestión de préstamos
+        </a>
+
+    <?php } else { ?>
+
+        <a href="catalogo.php">
+            🔎 Catálogo
+        </a>
+
+        <a href="mis_prestamos.php">
+            📚 Mis préstamos
+        </a>
+
+    <?php } ?>
+
+    <a href="resenas.php">
+        ⭐ Reseñas
+    </a>
+
+    <a href="recomendaciones.php">
+        🤖 Recomendaciones
+    </a>
+
+    <a
+        href="logout.php"
+        class="logout-link"
+    >
+        🚪 Cerrar sesión
+    </a>
 
 </div>
-
-
-<!-- CONTENIDO PRINCIPAL -->
 
 <div class="main">
 
-<div class="card-dashboard">
+    <div class="welcome-card mb-4">
 
-<h3>
-Bienvenido <?=$_SESSION['usuario']?> 👋
-</h3>
+        <h2 class="fw-bold">
+            Bienvenido,
+            <?= htmlspecialchars($nombreUsuario) ?> 👋
+        </h2>
 
-<hr>
+        <p class="mb-0">
 
-<div class="row">
+            Has ingresado como
 
-<div class="col-md-4 mb-4">
+            <strong>
+                <?= htmlspecialchars($rolUsuario) ?>
+            </strong>
 
-<div class="card shadow border-primary">
+        </p>
 
-<div class="card-body text-center">
+    </div>
 
-<h1>📖</h1>
+    <?php if ($error !== "") { ?>
 
-<h2><?=$totalLibros?></h2>
+        <div class="alert alert-danger">
+            <?= htmlspecialchars($error) ?>
+        </div>
 
-<h5>Libros</h5>
+    <?php } ?>
 
-<a href="libros.php" class="btn btn-primary">
-Ver
-</a>
+    <div class="row g-4 mb-4">
 
-</div>
+        <div class="col-md-4">
 
-</div>
+            <div class="card stat-card shadow-sm">
 
-</div>
+                <div class="card-body text-center p-4">
 
+                    <div class="stat-icon">
+                        📖
+                    </div>
 
-<div class="col-md-4 mb-4">
+                    <h2 class="fw-bold">
+                        <?= $totalLibros ?>
+                    </h2>
 
-<div class="card shadow border-success">
+                    <h5 class="text-muted">
+                        Libros
+                    </h5>
 
-<div class="card-body text-center">
+                    <a
+                        href="libros.php"
+                        class="btn btn-primary mt-2"
+                    >
+                        Ver libros
+                    </a>
 
-<h1>👤</h1>
+                </div>
 
-<h2><?=$totalUsuarios?></h2>
+            </div>
 
-<h5>Usuarios</h5>
+        </div>
 
-<a href="usuarios.php" class="btn btn-success">
-Ver
-</a>
+        <?php if ($rolUsuario === "Administrador") { ?>
 
-</div>
+            <div class="col-md-4">
 
-</div>
+                <div class="card stat-card shadow-sm">
 
-</div>
+                    <div class="card-body text-center p-4">
 
+                        <div class="stat-icon">
+                            👤
+                        </div>
 
-<div class="col-md-4 mb-4">
+                        <h2 class="fw-bold">
+                            <?= $totalUsuarios ?>
+                        </h2>
 
-<div class="card shadow border-warning">
+                        <h5 class="text-muted">
+                            Usuarios
+                        </h5>
 
-<div class="card-body text-center">
+                        <a
+                            href="usuarios.php"
+                            class="btn btn-success mt-2"
+                        >
+                            Ver usuarios
+                        </a>
 
-<h1>⭐</h1>
+                    </div>
 
-<h2><?=$totalResenas?></h2>
+                </div>
 
-<h5>Reseñas</h5>
+            </div>
 
-<a href="resenas.php" class="btn btn-warning">
-Ver
-</a>
+        <?php } ?>
 
-</div>
+        <div class="col-md-4">
 
-</div>
+            <div class="card stat-card shadow-sm">
 
-</div>
+                <div class="card-body text-center p-4">
 
-</div>
+                    <div class="stat-icon">
+                        ⭐
+                    </div>
 
+                    <h2 class="fw-bold">
+                        <?= $totalResenas ?>
+                    </h2>
 
-<hr>
+                    <h5 class="text-muted">
+                        Reseñas
+                    </h5>
 
-<h2>🤖 Sistema de Recomendación con Neo4j</h2>
+                    <a
+                        href="resenas.php"
+                        class="btn btn-warning mt-2"
+                    >
+                        Ver reseñas
+                    </a>
 
-<div class="card shadow">
+                </div>
 
-<div class="card-body">
+            </div>
 
-<ul>
+        </div>
 
-<li>Usuarios conectados con libros mediante relaciones CALIFICO.</li>
+    </div>
 
-<li>Los libros pertenecen a categorías mediante PERTENECE_A.</li>
+    <div class="content-card">
 
-<li>El sistema permite generar recomendaciones inteligentes.</li>
+        <h3>
+            🤖 Sistema de recomendación
+        </h3>
 
-<li>Neo4j permite descubrir relaciones entre usuarios y libros.</li>
+        <p class="text-muted">
 
-<li>Se pueden generar recomendaciones basadas en categorías y preferencias.</li>
+            La plataforma utilizará MongoDB para almacenar
+            usuarios, libros, préstamos y reseñas, mientras
+            Neo4j permitirá analizar relaciones y generar
+            recomendaciones personalizadas.
 
-</ul>
+        </p>
 
-</div>
+        <div class="row mt-4">
 
-</div>
+            <div class="col-md-4 mb-3">
 
-</div>
+                <div class="border rounded p-3 h-100">
+
+                    <h5>MongoDB</h5>
+
+                    <p class="mb-0">
+                        Persistencia documental de usuarios,
+                        libros, reseñas y préstamos.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="col-md-4 mb-3">
+
+                <div class="border rounded p-3 h-100">
+
+                    <h5>Neo4j</h5>
+
+                    <p class="mb-0">
+                        Relaciones entre usuarios, libros,
+                        categorías y calificaciones.
+                    </p>
+
+                </div>
+
+            </div>
+
+            <div class="col-md-4 mb-3">
+
+                <div class="border rounded p-3 h-100">
+
+                    <h5>Recomendaciones</h5>
+
+                    <p class="mb-0">
+                        Sugerencias basadas en preferencias,
+                        reseñas y usuarios con gustos similares.
+                    </p>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
 
 </div>
 
 </body>
-</html>
 
+</html>

@@ -1,0 +1,4 @@
+sudo mkdir -p /data/db
+sudo chown -R $USER:$USER /data/db
+mongod --dbpath /data/db --bind_ip 127.0.0.1
+php -S localhost:8000

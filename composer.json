@@ -1,2 +1,10 @@
 {
+    "require": {
+        "laudis/neo4j-php-client": "^2.8"
+    },
+    "config": {
+        "allow-plugins": {
+            "php-http/discovery": true
+        }
+    }
 }

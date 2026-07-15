@@ -64,3 +64,48 @@ function mongo_delete($coleccion, $filtro){
     return $mongo->executeBulkWrite($dbName . "." . $coleccion, $bulk);
 
 }
+
+function mongo_siguiente_codigo_libro()
+{
+    global $mongo, $dbName;
+
+    $comando = new MongoDB\Driver\Command([
+        "findAndModify" => "contadores",
+
+        "query" => [
+            "_id" => "libros"
+        ],
+
+        "update" => [
+            '$inc' => [
+                "secuencia" => 1
+            ]
+        ],
+
+        "upsert" => true,
+        "new" => true
+    ]);
+
+    $resultado = $mongo
+        ->executeCommand(
+            $dbName,
+            $comando
+        )
+        ->toArray();
+
+    $secuencia = 1;
+
+    if (
+        isset($resultado[0]->value) &&
+        isset($resultado[0]->value->secuencia)
+    ) {
+        $secuencia = (int) $resultado[0]->value->secuencia;
+    }
+
+    return "LIB-" . str_pad(
+        (string) $secuencia,
+        6,
+        "0",
+        STR_PAD_LEFT
+    );
+}
